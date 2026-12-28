@@ -1,6 +1,6 @@
 import { useEffect, useState, useRef } from "react";
 import QR from "qrcode-terminal/vendor/QRCode";
-import { parse, demo } from "../pack";
+import { parse } from "../pack";
 import Head from "next/head";
 function key() {
   if (!localStorage.svoyak)
@@ -72,9 +72,7 @@ export default function Game() {
     [err, E] = useState(""),
     [busy, B] = useState(""),
     [name, N] = useState(""),
-    [input, I] = useState(""),
-
-    [online, O] = useState(false);
+    [input, I] = useState("");
   const lock = useRef(false), picker = useRef(null);
   useEffect(() => {
     const params = new URLSearchParams(location.search),
@@ -106,22 +104,21 @@ export default function Game() {
     try {
       if (op === "preset") {
         B("Открываем выпуск…");
-        const created = await call({op, online});
+        const created = await call({ op, online: true });
         location.assign("/?room=" + created.code);
         return;
       }
       if (op === "create") {
-        const file=x; B("Читаем пакет…");
+        const file = x;
+        if (!file) return;
+        B("Читаем пакет…");
         let count = 0;
-        x = file
-          ? await parse(file, async (src) => {
-              B("Загружаем изображение №" + ++count);
-              return (await call({ op: "media", x: src })).key;
-            })
-          : demo;
+        const rounds = await parse(file, async (src) => {
+          B("Загружаем изображение №" + ++count);
+          return (await call({ op: "media", x: src })).key;
+        });
         B("Создаём комнату…");
-        const roomName=file?.name || "Демоигра";
-        const created=await call({op,x,online,roomName});
+        const created = await call({ op, x: rounds, online: true, roomName: file.name });
         location.assign("/?room="+created.code);
         return;
       }
@@ -213,16 +210,12 @@ export default function Game() {
           </form>
           <hr />
           <h2>Провести игру</h2>
-          <p>
-            <button disabled={!!busy} aria-pressed={!online} className={!online ? "lit" : ""} onClick={() => O(false)}>Дома</button>
-            <button disabled={!!busy} aria-pressed={online} className={online ? "lit" : ""} onClick={() => O(true)}>Онлайн</button>
-          </p>
           <div className="preset">
             <b>ВЫБОР КАТИ</b>
             <h2>Два раунда и финал</h2>
             <p>Игрушки · Вывески · Фильм по мему<br/>Мужчины не поймут · Анаграммы · Шлакоблокунь</p>
             <p>Финал «На удачу» · 31 вопрос</p>
-            <button type="button" disabled={!!busy} className="lime" onClick={()=>act("preset")}>Играть в готовую игру</button>
+            <button type="button" disabled={!!busy} className="lime launch-game" onClick={()=>act("preset")}>Играть в готовую игру</button>
           </div>
           <div role="status">{busy}</div>
           <input hidden ref={picker} type="file" accept=".siq" onChange={e=>{
@@ -230,11 +223,13 @@ export default function Game() {
             e.target.value="";
             if(chosen) act("create",chosen);
           }}/>
-          <button disabled={!!busy} onClick={()=>picker.current.click()}>
-            <span style={{color:"inherit"}} aria-live="polite">↑ Загрузить .siq и создать игру</span>
-          </button>
+          <div className="upload-game">
+            <button type="button" className="lime launch-game" disabled={!!busy}
+              onClick={() => picker.current.click()}>
+              ↑ Загрузить .siq и создать игру
+            </button>
+          </div>
           <p><small>После выбора файла откроется лобби с QR-кодом</small></p>
-          <button disabled={!!busy} onClick={()=>act("create")}>Запустить демоигру</button>
           <div className="pack-links">
             <a className="pack-download" href="https://drive.google.com/drive/folders/12AivNoPO6dzSsCkA-OUcX7-NULYQQrw8"
               target="_blank" rel="noopener noreferrer" title="Открыть папку на Google Диске">

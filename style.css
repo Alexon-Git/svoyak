@@ -218,7 +218,15 @@ strong {
 .preset{margin:20px auto;padding:24px 12px 16px;border:1px solid #67559a;border-radius:20px;background:linear-gradient(115deg,#33265e,#201b38)}
 .preset h2{margin:16px 0 6px}
 .preset p{color:#ded9fa;line-height:1.55;margin:10px auto}
-.preset .lime{width:min(96%,360px);margin-top:8px}
+.upload-game { padding-inline: 13px; }
+.launch-game {
+  display: block;
+  width: min(100%, 360px);
+  min-height: 56px;
+  margin: 8px auto 0;
+  padding: 10px 6px;
+  font-size: clamp(14px, 4vw, 16px);
+}
 .pack-links {
   display: grid;
   justify-items: center;
