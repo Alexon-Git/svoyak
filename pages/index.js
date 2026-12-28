@@ -141,6 +141,7 @@ export default function Game() {
     first = g?.players.find((a) => a.first),
     host = g?.host && !tv,
     player = me && !tv,
+    showPrompt = !player || g.online || s === "answer",
     room = g && location.origin + "/?room=" + code;
   const btn = (title, op, x, cl = "") => (
     <button className={cl} onClick={() => act(op, x)}>
@@ -344,11 +345,11 @@ export default function Game() {
               <b>
                 {q?.theme} {q?.price || ""}
               </b>
-              {(!player || g.online || s === "answer") && q?.text && (
+              {showPrompt && q?.text && (
                 <h2>{q.text}</h2>
               )}
-              {(!player || g.online || s === "answer") && q?.image && (
-                <Picture key={q.image} k={q.image} />
+              {showPrompt && q?.image && (
+                <Picture key={"prompt:" + q.image} k={q.image} />
               )}
               {s === "bet" || s === "answer" ? (
                 <>
@@ -409,7 +410,9 @@ export default function Game() {
                   <span>{q.solution}</span>
                 </p>
               )}
-              {q?.picture && <Picture key={q.picture} k={q.picture} />}
+              {q?.picture && (!showPrompt || q.picture !== q.image) && (
+                <Picture key={"answer:" + q.picture} k={q.picture} />
+              )}
               {host && first && (
                 <>
                   {btn("Верно", "judge", true, "lime")}

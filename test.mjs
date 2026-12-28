@@ -57,3 +57,27 @@ test("final bets and answers remain secret until review", () => {
   assert.equal(g.stage, "end");
   assert.equal(g.players[0].score, 800);
 });
+
+test("shared picture stays single across polls and reveal, including home mode", () => {
+  const { g, run } = setup();
+  const cell = g.rounds[0].cells[0];
+  Object.assign(cell, { image: "lime", picture: "lime" });
+  run("H", "pick", 0);
+  for (let i = 0; i < 20; i++) {
+    const { q } = display(g, "H");
+    assert.equal(q.image, "lime");
+    assert.equal(q.picture, undefined);
+  }
+  run("a", "buzz");
+  assert.equal(display(g, "H").q.picture, undefined);
+  run("H", "judge", true);
+  assert.equal(display(g, "spectator").q.picture, undefined);
+  assert.equal(display(g, "a").q.picture, "lime");
+  g.online = true;
+  assert.equal(display(g, "a").q.picture, undefined);
+  cell.picture = "different";
+  for (const id of ["H", "a", "spectator"]) {
+    assert.equal(display(g, id).q.picture, "different");
+    assert.equal(display(g, id).q.image, "lime");
+  }
+});

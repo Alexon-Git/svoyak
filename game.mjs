@@ -119,6 +119,9 @@ export function display(g, id) {
     show = ["review", "end"].includes(s);
   const q = r.cells[g.current],
     visible = ["open", "judge", "answer", "review", "reveal"].includes(s);
+  // Home players may see only the answer, so keep its image in that case.
+  const showsPrompt = host || !g.players.some(a => a.id === id) || g.online || s === "answer";
+  const picture = showsPrompt && q?.picture === q?.image ? undefined : q?.picture;
   return {
     host,
     pack:host&&s==="lobby"?{name:g.roomName,rounds:g.rounds.length,total:g.rounds.reduce((n,r)=>n+r.cells.length,0)}:undefined,
@@ -136,7 +139,7 @@ export function display(g, id) {
           text: q.text,
           image: q.image,
           ...(host || show || s === "reveal"
-            ? { solution: q.solution, picture: q.picture }
+            ? { solution: q.solution, picture }
             : {}),
         }
       : s === "bet"
