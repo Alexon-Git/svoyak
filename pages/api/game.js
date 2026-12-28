@@ -9,7 +9,6 @@ const sql = process.env.DATABASE_URL
     }))
   : null;
 const mem = (globalThis.svoyakRooms ??= new Map());
-let init;
 export const config = { api: { bodyParser: { sizeLimit: "3mb" } } };
 export default async function api(req, res) {
   res.setHeader("Cache-Control", "no-store");
@@ -23,11 +22,6 @@ export default async function api(req, res) {
     if (!sql && process.env.VERCEL)
       throw Error("Для Vercel настрой DATABASE_URL");
     if (!/^[a-f0-9]{32}$/.test(id || "")) throw Error("Нет ключа");
-    if (sql)
-      await (init ??=
-        sql`create table if not exists svoyak_data (k text primary key, v jsonb not null, expires timestamptz default now()+interval '24 hours')`.then(
-          () => sql`alter table svoyak_data enable row level security`,
-        ));
     const put = async (k, v) => {
       if (sql)
         await sql`insert into svoyak_data(k,v) values(${k},${sql.json(v)})`;
@@ -69,6 +63,7 @@ export default async function api(req, res) {
       } while (await get(k));
       await put(k, {
         host: id,
+        roomName: String(req.body.roomName || "Свояк").slice(0,160),
         players: [],
         turn: 0,
         rounds: x,

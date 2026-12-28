@@ -73,9 +73,9 @@ export default function Game() {
     [busy, B] = useState(""),
     [name, N] = useState(""),
     [input, I] = useState(""),
-    [file, F] = useState(),
+
     [online, O] = useState(false);
-  const lock = useRef(false);
+  const lock = useRef(false), picker = useRef(null);
   useEffect(() => {
     const params = new URLSearchParams(location.search),
       room = params.get("room");
@@ -105,15 +105,18 @@ export default function Game() {
     E("");
     try {
       if (op === "create") {
-        B("Загружаем игру…");
+        const file=x; B("Читаем пакет…");
         let count = 0;
         x = file
           ? await parse(file, async (src) => {
-              B("Картинок загружено · " + count++);
+              B("Загружаем изображение №" + ++count);
               return (await call({ op: "media", x: src })).key;
             })
           : demo;
-        location.href = "/?room=" + (await call({ op, x, online })).code;
+        B("Создаём комнату…");
+        const roomName=file?.name || "Демоигра";
+        const created=await call({op,x,online,roomName});
+        location.assign("/?room="+created.code);
         return;
       }
       const a = await call({ code, op, x, turn: g?.turn });
@@ -203,30 +206,20 @@ export default function Game() {
           </form>
           <hr />
           <h2>Провести игру</h2>
-          <label className="file">
-            {file?.name || "＋ Выбрать пакет .siq"}
-            <input
-              hidden
-              type="file"
-              accept=".siq"
-              onChange={(e) => F(e.target.files[0])}
-            />
-          </label>
           <p>
-            <button className={!online ? "lit" : ""} onClick={() => O(false)}>
-              Дома
-            </button>
-            <button className={online ? "lit" : ""} onClick={() => O(true)}>
-              Онлайн
-            </button>
+            <button disabled={!!busy} aria-pressed={!online} className={!online ? "lit" : ""} onClick={() => O(false)}>Дома</button>
+            <button disabled={!!busy} aria-pressed={online} className={online ? "lit" : ""} onClick={() => O(true)}>Онлайн</button>
           </p>
-          <button
-            disabled={!!busy}
-            className="lime"
-            onClick={() => act("create")}
-          >
-            {busy || (file ? "Создать комнату" : "Запустить демоигру")}
+          <input hidden ref={picker} type="file" accept=".siq" onChange={e=>{
+            const chosen=e.target.files?.[0];
+            e.target.value="";
+            if(chosen) act("create",chosen);
+          }}/>
+          <button className="lime" disabled={!!busy} onClick={()=>picker.current.click()}>
+            <span style={{color:"inherit"}} aria-live="polite">{busy || "↑ Загрузить .siq и создать игру"}</span>
           </button>
+          <p><small>После выбора файла откроется лобби с QR-кодом</small></p>
+          <button disabled={!!busy} onClick={()=>act("create")}>Запустить демоигру</button>
         </section>
       ) : !host && !tv && !me ? (
         <section>
@@ -262,6 +255,7 @@ export default function Game() {
                 <h2>Ждём начала игры</h2>
               ) : (
                 <>
+                  {host&&g.pack&&<p>{g.pack.name}<br/><small>Раундов · {g.pack.rounds}　Вопросов · {g.pack.total}</small></p>}
                   <h1>{code}</h1>
                   <Invite url={room} />
                   {host && btn("Начать игру", "start", null, "lime")}

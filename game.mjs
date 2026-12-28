@@ -121,6 +121,7 @@ export function display(g, id) {
     visible = ["open", "judge", "answer", "review", "reveal"].includes(s);
   return {
     host,
+    pack:host&&s==="lobby"?{name:g.roomName,rounds:g.rounds.length,total:g.rounds.reduce((n,r)=>n+r.cells.length,0)}:undefined,
     stage: s,
     turn: g.turn,
     index: g.index,

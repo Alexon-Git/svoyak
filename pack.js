@@ -1,7 +1,9 @@
 import { unzipSync, strFromU8 } from "fflate";
 export async function parse(file, upload) {
+  if(!/\.siq$/i.test(file.name)||!file.size)throw Error("Выберите непустой файл .siq");
+  if(file.size>100000000)throw Error("Размер пакета превышает 100 МБ");
   let total = 0;
-  const files = unzipSync(new Uint8Array(await file.arrayBuffer()), {
+  let files; try { files = unzipSync(new Uint8Array(await file.arrayBuffer()), {
     filter: (f) => {
       if (!/^(content.xml|Images\/[^/]+)$/i.test(f.name)) return false;
       total += f.originalSize;
@@ -9,12 +11,14 @@ export async function parse(file, upload) {
       return true;
     },
   });
+  } catch(e){throw Error(total>100000000?"Слишком большой пакет":"Не удалось открыть архив .siq. Проверьте файл.")}
   if (!files["content.xml"]) throw Error("Нет content.xml");
   const doc = new DOMParser().parseFromString(
     strFromU8(files["content.xml"]),
     "application/xml",
   );
   const all = (n, t) => Array.from(n.getElementsByTagNameNS("*", t));
+  if(all(doc,"parsererror").length||!all(doc,"round").length)throw Error("Не удалось прочитать раунды пакета");
   const cache = new Map();
   async function items(q, name) {
     const a = all(q, "param").find((n) => n.getAttribute("name") === name);
