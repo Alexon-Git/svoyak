@@ -58,15 +58,15 @@ export async function parse(file, upload) {
     const cells = [];
     for (const t of all(r, "theme"))
       for (const q of all(t, "question")) {
-        const [text, image] = await items(q, "question"),
+        const [prompt, image] = await items(q, "question"),
           [extra, picture] = await items(q, "answer");
-        if (!text && !image)
+        if (!prompt && !image && !all(q,"param").some(a=>a.getAttribute("name")==="question"))
           throw Error("Нужен пакет SIQ 5 с текстом или картинками");
         const right = all(q, "right")[0];
         cells.push({
           theme: t.getAttribute("name"),
           price: Number(q.getAttribute("price")),
-          text,
+          text: prompt || (image ? "" : "Пустая ячейка пакета. Ведущий может задать свой вопрос или пропустить ход."),
           image,
           picture,
           solution:
