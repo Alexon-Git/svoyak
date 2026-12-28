@@ -1,0 +1,155 @@
+function check(ok, msg = "Действие недоступно") {
+  if (!ok) throw Error(msg);
+}
+export function move(g, id, { op, x, turn }) {
+  const host = g.host === id,
+    p = g.players.find((a) => a.id === id),
+    r = g.rounds[g.index],
+    s = g.stage;
+  if (op === "read") return;
+  if (op === "join") {
+    if (p) return;
+    const name = String(x || "")
+      .trim()
+      .slice(0, 22);
+    check(
+      s === "lobby" &&
+        !host &&
+        name &&
+        g.players.length < 10 &&
+        !g.players.some((a) => a.name === name),
+      "Проверь имя и доступность комнаты",
+    );
+    g.players.push({ name, id, score: 0 });
+    return;
+  }
+  check(turn === g.turn, "Экран уже изменился");
+  if (op === "buzz") {
+    check(p && s === "open" && !g.blocked.includes(id), "Кнопка закрыта");
+    g.first = id;
+    g.stage = "judge";
+  } else if (op === "bet" || op === "answer") {
+    check(p && s === op && !(op in p));
+    if (op === "bet")
+      check(
+        Number.isInteger(x) && x >= 0 && x <= Math.max(0, p.score),
+        "Проверь ставку",
+      );
+    else check(typeof x === "string" && x.trim() && x.length <= 200);
+    p[op] = x;
+    if (!g.players.every((a) => op in a)) return;
+    g.stage = op === "bet" ? "answer" : "review";
+  } else {
+    check(host);
+    switch (op) {
+      case "start":
+        check(s === "lobby" && g.players.length);
+        g.stage = "board";
+        break;
+      case "next":
+        check(s === "board" && g.index + 1 < g.rounds.length);
+        g.index++;
+        g.stage = g.rounds[g.index].final ? "cut" : "board";
+        break;
+      case "pick": {
+        check(
+          ["board", "cut"].includes(s) &&
+            Number.isInteger(x) &&
+            r.cells[x] &&
+            !r.cells[x].used,
+        );
+        r.cells[x].used = true;
+        g.current = x;
+        g.blocked = [];
+        if (s === "cut") {
+          const left = r.cells.findIndex((a) => !a.used);
+          if (r.cells.filter((a) => !a.used).length > 1) break;
+          if (left >= 0) g.current = left;
+          g.stage = "bet";
+        } else g.stage = "open";
+        break;
+      }
+      case "judge": {
+        check(s === "judge" && typeof x === "boolean");
+        g.players.find((a) => a.id === g.first).score +=
+          (x ? 1 : -1) * r.cells[g.current].price;
+        g.blocked.push(g.first);
+        g.first = null;
+        g.stage =
+          x || g.blocked.length === g.players.length ? "reveal" : "open";
+        break;
+      }
+      case "skip":
+        check(["open", "judge"].includes(s));
+        g.first = null;
+        g.stage = "reveal";
+        break;
+      case "close":
+        check(s === "reveal");
+        g.stage = "board";
+        break;
+      case "force":
+        check(s === "bet" || s === "answer");
+        for (const a of g.players) a[s] ??= s === "bet" ? 0 : "—";
+        g.stage = s === "bet" ? "answer" : "review";
+        break;
+      case "grade": {
+        check(s === "review" && Array.isArray(x) && typeof x[1] === "boolean");
+        const a = g.players[x[0]];
+        check(a && !a.graded);
+        a.score += x[1] ? a.bet : -a.bet;
+        a.graded = true;
+        if (g.players.every((b) => b.graded)) g.stage = "end";
+        break;
+      }
+      case "end":
+        check(s === "board");
+        g.stage = "end";
+        break;
+      default:
+        check(false);
+    }
+  }
+  g.turn++;
+}
+export function display(g, id) {
+  const host = g.host === id,
+    r = g.rounds[g.index],
+    s = g.stage,
+    show = ["review", "end"].includes(s);
+  const q = r.cells[g.current],
+    visible = ["open", "judge", "answer", "review", "reveal"].includes(s);
+  return {
+    host,
+    stage: s,
+    turn: g.turn,
+    index: g.index,
+    more: g.index + 1 < g.rounds.length,
+    title: r.name,
+    online: g.online,
+    cells: r.cells.map(({ theme, price, used }) => ({ theme, price, used })),
+    q: visible
+      ? {
+          theme: q.theme,
+          price: q.price,
+          text: q.text,
+          image: q.image,
+          ...(host || show || s === "reveal"
+            ? { solution: q.solution, picture: q.picture }
+            : {}),
+        }
+      : s === "bet"
+        ? { theme: q.theme }
+        : null,
+    players: g.players.map((a) => ({
+      name: a.name,
+      me: a.id === id,
+      score: a.score,
+      first: a.id === g.first,
+      blocked: g.blocked?.includes(a.id),
+      ready: s in a,
+      graded: a.graded,
+      ...(show || id === a.id ? { bet: a.bet, answer: a.answer } : {}),
+    })),
+  };
+}

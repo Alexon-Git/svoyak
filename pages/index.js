@@ -1,0 +1,426 @@
+import { useEffect, useState, useRef } from "react";
+import QR from "qrcode-terminal/vendor/QRCode";
+import { parse, demo } from "../pack";
+import Head from "next/head";
+function key() {
+  if (!localStorage.svoyak)
+    localStorage.svoyak = Array.from(
+      crypto.getRandomValues(new Uint8Array(16)),
+      (b) => b.toString(16).padStart(2, "0"),
+    ).join("");
+  return localStorage.svoyak;
+}
+async function call(data) {
+  const res = await fetch("/api/game", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ ...data, id: key() }),
+  });
+  const v = await res.json();
+  if (v.error) throw Error(v.error);
+  return v;
+}
+function Picture({ k }) {
+  const [src, set] = useState();
+  useEffect(() => {
+    if (k) call({ op: "image", x: k }).then((a) => set(a.src));
+  }, [k]);
+  return src ? (
+    <img
+      style={{ maxWidth: "100%", maxHeight: "43vh" }}
+      src={src}
+      alt="Иллюстрация"
+    />
+  ) : null;
+}
+function Invite({ url }) {
+  const qr = new QR(-1, 1);
+  qr.addData(url);
+  qr.make();
+  return (
+    <div>
+      <svg
+        width="174"
+        viewBox={[-4, -4, qr.moduleCount + 8, qr.moduleCount + 8].join(" ")}
+        style={{ background: "white", borderRadius: 10 }}
+      >
+        {qr.modules.map((row, y) =>
+          row.map(
+            (v, x) =>
+              v && (
+                <rect
+                  key={y + "-" + x}
+                  x={x}
+                  y={y}
+                  width="1.05"
+                  height="1.05"
+                />
+              ),
+          ),
+        )}
+      </svg>
+      <p>
+        <a href={url}>{url}</a>
+      </p>
+    </div>
+  );
+}
+export default function Game() {
+  const [g, set] = useState(),
+    [code, C] = useState(""),
+    [tv, T] = useState(false),
+    [err, E] = useState(""),
+    [busy, B] = useState(""),
+    [name, N] = useState(""),
+    [input, I] = useState(""),
+    [file, F] = useState(),
+    [online, O] = useState(false);
+  const lock = useRef(false);
+  useEffect(() => {
+    const params = new URLSearchParams(location.search),
+      room = params.get("room");
+    if (!room) return;
+    C(room);
+    T(params.has("tv"));
+    let stop = false,
+      t;
+    async function poll() {
+      try {
+        const a = await call({ code: room, op: "read", tv: params.has("tv") });
+        if (!stop) set((old) => (old && old.turn > a.turn ? old : a));
+      } catch (e) {
+        E(e.message);
+      }
+      if (!stop) t = setTimeout(poll, 850);
+    }
+    poll();
+    return () => {
+      stop = true;
+      clearTimeout(t);
+    };
+  }, []);
+  async function act(op, x) {
+    if (lock.current) return;
+    lock.current = true;
+    E("");
+    try {
+      if (op === "create") {
+        B("Загружаем игру…");
+        let count = 0;
+        x = file
+          ? await parse(file, async (src) => {
+              B("Картинок загружено · " + count++);
+              return (await call({ op: "media", x: src })).key;
+            })
+          : demo;
+        location.href = "/?room=" + (await call({ op, x, online })).code;
+        return;
+      }
+      const a = await call({ code, op, x, turn: g?.turn });
+      set(a);
+      I("");
+    } catch (e) {
+      E(e.message);
+    } finally {
+      lock.current = false;
+      B("");
+    }
+  }
+  const s = g?.stage,
+    q = g?.q,
+    me = g?.players.find((a) => a.me),
+    first = g?.players.find((a) => a.first),
+    host = g?.host && !tv,
+    player = me && !tv,
+    room = g && location.origin + "/?room=" + code;
+  const btn = (title, op, x, cl = "") => (
+    <button className={cl} onClick={() => act(op, x)}>
+      {title}
+    </button>
+  );
+  const scores = g && (
+    <div className="scores">
+      {[...g.players]
+        .sort((a, b) => (s === "end" ? b.score - a.score : 0))
+        .map((a, i) => (
+          <div key={a.name} className={a.first ? "lit" : ""}>
+            <small>
+              {s === "end"
+                ? a.score === Math.max(...g.players.map((p) => p.score))
+                  ? "★ "
+                  : ""
+                : ""}
+              {a.name}
+              {a.ready ? " ✓" : ""}
+            </small>
+            <strong>{a.score}</strong>
+          </div>
+        ))}
+    </div>
+  );
+  return (
+    <main>
+      <Head>
+        <title>Свояк · Игра для компании</title>
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+      </Head>
+      <header>
+        <a href="/" className="logo">
+          СВОЯК<i>.</i>
+        </a>
+        {g && (
+          <>
+            <b>{g.title}</b>
+            <small>● {code}</small>
+          </>
+        )}
+      </header>
+      {err && (
+        <p role="alert" onClick={() => E("")}>
+          {err} ×
+        </p>
+      )}
+      {!g ? (
+        <section>
+          <h1>
+            Кто быстрее<span>?</span>
+          </h1>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              location.href = "/?room=" + code;
+            }}
+          >
+            <input
+              required
+              pattern="[0-9]{6}"
+              inputMode="numeric"
+              placeholder="Код комнаты"
+              value={code}
+              onChange={(e) => C(e.target.value)}
+            />
+            <button className="lime">Войти</button>
+          </form>
+          <hr />
+          <h2>Провести игру</h2>
+          <label className="file">
+            {file?.name || "＋ Выбрать пакет .siq"}
+            <input
+              hidden
+              type="file"
+              accept=".siq"
+              onChange={(e) => F(e.target.files[0])}
+            />
+          </label>
+          <p>
+            <button className={!online ? "lit" : ""} onClick={() => O(false)}>
+              Дома
+            </button>
+            <button className={online ? "lit" : ""} onClick={() => O(true)}>
+              Онлайн
+            </button>
+          </p>
+          <button
+            disabled={!!busy}
+            className="lime"
+            onClick={() => act("create")}
+          >
+            {busy || (file ? "Создать комнату" : "Запустить демоигру")}
+          </button>
+        </section>
+      ) : !host && !tv && !me ? (
+        <section>
+          <h1>Присоединиться</h1>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              act("join", name);
+            }}
+          >
+            <input
+              placeholder="Твоё имя"
+              required
+              maxLength={22}
+              value={name}
+              onChange={(e) => N(e.target.value)}
+            />
+            <button className="lime">Войти</button>
+          </form>
+        </section>
+      ) : (
+        <>
+          {host && (
+            <p>
+              <a href={room + "&tv"} target="_blank" rel="noreferrer">
+                Открыть табло ↗
+              </a>
+            </p>
+          )}
+          {s === "lobby" ? (
+            <section>
+              {player ? (
+                <h2>Ждём начала игры</h2>
+              ) : (
+                <>
+                  <h1>{code}</h1>
+                  <Invite url={room} />
+                  {host && btn("Начать игру", "start", null, "lime")}
+                </>
+              )}
+            </section>
+          ) : s === "end" ? (
+            <section>
+              <h1>Итоги игры</h1>
+              <h2>
+                {g.players
+                  .filter(
+                    (a) =>
+                      a.score === Math.max(...g.players.map((b) => b.score)),
+                  )
+                  .map((a) => a.name)
+                  .join(" · ")}
+              </h2>
+            </section>
+          ) : s === "board" || s === "cut" ? (
+            player && !g.online ? (
+              <section>
+                <button disabled className="buzz">
+                  Ожидание
+                </button>
+                <p>{s === "cut" ? "Убираем темы" : "Выбираем вопрос"}</p>
+              </section>
+            ) : (
+              <>
+                {s === "cut" && <h2>Убираем темы до последней</h2>}
+                {Array.from(new Set(g.cells.map((c) => c.theme))).map((t) => (
+                  <div className="row" key={t}>
+                    <label>{t}</label>
+                    {g.cells.map(
+                      (c, i) =>
+                        c.theme === t && (
+                          <button
+                            key={i}
+                            className={
+                              c.used ? "used" : c.price === 1000 ? "gold" : ""
+                            }
+                            disabled={!host || c.used}
+                            onClick={() => act("pick", i)}
+                          >
+                            {c.used ? "·" : c.price || "×"}
+                          </button>
+                        ),
+                    )}
+                  </div>
+                ))}
+                {host && s === "board" && (
+                  <p>
+                    {g.more ? btn("Дальше →", "next") : btn("Итоги", "end")}
+                  </p>
+                )}
+              </>
+            )
+          ) : (
+            <section>
+              <b>
+                {q?.theme} {q?.price || ""}
+              </b>
+              {(!player || g.online || s === "answer") && q?.text && (
+                <h2>{q.text}</h2>
+              )}
+              {(!player || g.online || s === "answer") && q?.image && (
+                <Picture key={q.image} k={q.image} />
+              )}
+              {s === "bet" || s === "answer" ? (
+                <>
+                  <h2>{s === "bet" ? "Ставки" : "Запишите ответ"}</h2>
+                  {player &&
+                    (me.ready ? (
+                      "Принято"
+                    ) : (
+                      <form
+                        onSubmit={(e) => {
+                          e.preventDefault();
+                          act(s, s === "bet" ? Number(input) : input);
+                        }}
+                      >
+                        <input
+                          key={s}
+                          required
+                          type={s === "bet" ? "number" : "text"}
+                          min={0}
+                          max={Math.max(0, me.score)}
+                          placeholder={
+                            s === "bet"
+                              ? "До " + Math.max(0, me.score)
+                              : "Ответ"
+                          }
+                          value={input}
+                          onChange={(e) => I(e.target.value)}
+                        />
+                        <button>Готово</button>
+                      </form>
+                    ))}
+                  {host && btn("Закрыть приём", "force")}
+                </>
+              ) : null}
+              {player && ["open", "judge"].includes(s) && (
+                <div>
+                  <button
+                    className={
+                      "buzz " + (me.first ? "lime" : first ? "orange" : "")
+                    }
+                    disabled={!!first || me.blocked}
+                    onClick={() => act("buzz")}
+                  >
+                    {me.first
+                      ? "Ты первый!"
+                      : me.blocked
+                        ? "Блокировка"
+                        : first
+                          ? "Занято"
+                          : "Ответить"}
+                  </button>
+                </div>
+              )}
+              {first && <h2>Отвечает {first.name}</h2>}
+              {s === "open" && !player && <p>Можно отвечать</p>}
+              {q?.solution && (
+                <p>
+                  <span>{q.solution}</span>
+                </p>
+              )}
+              {q?.picture && <Picture key={q.picture} k={q.picture} />}
+              {host && first && (
+                <>
+                  {btn("Верно", "judge", true, "lime")}
+                  {btn("Неверно", "judge", false, "red")}
+                </>
+              )}
+              {host && s === "open" && btn("Показать ответ", "skip")}
+              {host && s === "reveal" && btn("К табло", "close", null, "lime")}
+              {s === "review" &&
+                g.players.map((a, i) => (
+                  <p key={a.name}>
+                    {a.name} · {a.bet} · {a.answer}{" "}
+                    {host && !a.graded && (
+                      <>
+                        {btn("✓", "grade", [i, true], "lime")}
+                        {btn("×", "grade", [i, false], "red")}
+                      </>
+                    )}
+                  </p>
+                ))}
+            </section>
+          )}
+          {player && s !== "end" ? (
+            <h2>
+              {me.name} · <span>{me.score}</span>
+            </h2>
+          ) : (
+            scores
+          )}
+        </>
+      )}
+    </main>
+  );
+}
