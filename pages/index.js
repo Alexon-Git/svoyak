@@ -104,6 +104,12 @@ export default function Game() {
     lock.current = true;
     E("");
     try {
+      if (op === "preset") {
+        B("Открываем выпуск…");
+        const created = await call({op, online});
+        location.assign("/?room=" + created.code);
+        return;
+      }
       if (op === "create") {
         const file=x; B("Читаем пакет…");
         let count = 0;
@@ -210,13 +216,21 @@ export default function Game() {
             <button disabled={!!busy} aria-pressed={!online} className={!online ? "lit" : ""} onClick={() => O(false)}>Дома</button>
             <button disabled={!!busy} aria-pressed={online} className={online ? "lit" : ""} onClick={() => O(true)}>Онлайн</button>
           </p>
+          <div className="preset">
+            <b>ВЫБОР КАТИ</b>
+            <h2>Два раунда и финал</h2>
+            <p>Игрушки · Вывески · Фильм по мему<br/>Мужчины не поймут · Анаграммы · Шлакоблокунь</p>
+            <p>Финал «На удачу» · 31 вопрос</p>
+            <button type="button" disabled={!!busy} className="lime" onClick={()=>act("preset")}>Играть в готовую игру</button>
+          </div>
+          <div role="status">{busy}</div>
           <input hidden ref={picker} type="file" accept=".siq" onChange={e=>{
             const chosen=e.target.files?.[0];
             e.target.value="";
             if(chosen) act("create",chosen);
           }}/>
-          <button className="lime" disabled={!!busy} onClick={()=>picker.current.click()}>
-            <span style={{color:"inherit"}} aria-live="polite">{busy || "↑ Загрузить .siq и создать игру"}</span>
+          <button disabled={!!busy} onClick={()=>picker.current.click()}>
+            <span style={{color:"inherit"}} aria-live="polite">↑ Загрузить .siq и создать игру</span>
           </button>
           <p><small>После выбора файла откроется лобби с QR-кодом</small></p>
           <button disabled={!!busy} onClick={()=>act("create")}>Запустить демоигру</button>

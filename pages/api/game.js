@@ -17,7 +17,8 @@ export default async function api(req, res) {
     !req.headers["content-type"]?.startsWith("application/json")
   )
     return res.status(405).end();
-  const { op, id, code, x, online } = req.body || {};
+  const { op, id, code, x: input, online } = req.body || {};
+  let x = input;
   try {
     if (!sql && process.env.VERCEL)
       throw Error("Для Vercel настрой DATABASE_URL");
@@ -44,7 +45,12 @@ export default async function api(req, res) {
     }
     if (op === "image" && /^[a-f0-9-]{36}$/.test(x))
       return res.json((await get(x)) || {});
-    if (op === "create") {
+    if (op === "preset" || op === "create") {
+      if (op === "preset") {
+        const preset = await get("preset:katya");
+        if (!preset?.rounds) throw Error("Выпуск пока не загружен. Выбери Katya.siq вручную.");
+        x = structuredClone(preset.rounds);
+      }
       if (
         !Array.isArray(x) ||
         !x.length ||
@@ -63,7 +69,7 @@ export default async function api(req, res) {
       } while (await get(k));
       await put(k, {
         host: id,
-        roomName: String(req.body.roomName || "Свояк").slice(0,160),
+        roomName: op === "preset" ? "Выбор Кати" : String(req.body.roomName || "Свояк").slice(0,160),
         players: [],
         turn: 0,
         rounds: x,
