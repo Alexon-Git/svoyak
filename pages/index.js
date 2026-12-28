@@ -234,6 +234,18 @@ export default function Game() {
           </button>
           <p><small>После выбора файла откроется лобби с QR-кодом</small></p>
           <button disabled={!!busy} onClick={()=>act("create")}>Запустить демоигру</button>
+          <div className="pack-links">
+            <a className="pack-download" href="https://drive.google.com/drive/folders/12AivNoPO6dzSsCkA-OUcX7-NULYQQrw8"
+              target="_blank" rel="noopener noreferrer" title="Открыть папку на Google Диске">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/>
+              </svg>
+              Скачать .siq с Google Диска
+            </a>
+            <small>Новые выпуски — <a href="https://boosty.to/etokoval"
+              target="_blank" rel="noopener noreferrer">на Boosty Димы Коваля ↗</a></small>
+          </div>
         </section>
       ) : !host && !tv && !me ? (
         <section>

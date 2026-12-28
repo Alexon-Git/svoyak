@@ -219,3 +219,27 @@ strong {
 .preset h2{margin:16px 0 6px}
 .preset p{color:#ded9fa;line-height:1.55;margin:10px auto}
 .preset .lime{width:min(96%,360px);margin-top:8px}
+.pack-links {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  margin-top: 20px;
+  border-top: 1px solid #ffffff20;
+  padding-top: 18px;
+}
+.pack-links .pack-download {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 8px 14px;
+  border: 1px solid #655890;
+  border-radius: 12px;
+  background: #28233d;
+  color: #e4ddff;
+  font: 600 14px Arial, sans-serif;
+  text-decoration: none;
+}
+.pack-download:hover { background: #40336b; }
+.pack-links small { color: #bfbbce; line-height: 1.6; }
+.pack-links a:focus-visible { outline: 2px solid #c3f94a; outline-offset: 3px; }
