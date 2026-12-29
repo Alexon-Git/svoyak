@@ -1,3 +1,4 @@
+import { loadParts } from "../attachments.mjs";
 import { useEffect, useState, useRef } from "react";
 import QR from "qrcode-terminal/vendor/QRCode";
 import { parse } from "../pack";
@@ -32,6 +33,41 @@ function Picture({ k }) {
       alt="Иллюстрация"
     />
   ) : null;
+}
+function Clip({type, ids}) {
+  const [src, set] = useState("");
+  useEffect(() => {
+    let active = true;
+    let url;
+    loadParts(ids.split(","), x => call({op:"image", x})).then(parts => {
+      if (!active) return;
+      url = URL.createObjectURL(new Blob(parts, {type: type === "audio" ? "audio/mpeg" : "video/mp4"}));
+      set(url);
+    }).catch(() => { if (active) set(null); });
+    return () => {active = false; if (url) URL.revokeObjectURL(url);};
+  }, [type, ids]);
+  if (src === null) return <p>Не удалось открыть вложение</p>;
+  if (!src) return <p>Загрузка…</p>;
+  const Tag = type === "audio" ? "audio" : "video";
+  return <Tag controls playsInline src={src} onError={() => set(null)}
+    style={{maxWidth:"100%",maxHeight:"45vh",display:"block",margin:"12px auto"}}/>;
+}
+
+function Blocks({items, exclude = []}) {
+  if (!Array.isArray(items)) return null;
+  return items.map((item, index) => {
+    if (item.type === "text") return <h2 key={index}>{item.value}</h2>;
+    if (item.type === "image") {
+      if (exclude.some(b => b.key === item.key)) return null;
+      return <div key={index + ":" + item.key}><Picture k={item.key}/></div>;
+    }
+    if (["audio","video"].includes(item.type) && Array.isArray(item.keys)) {
+      const ids = item.keys.join(",");
+      if (exclude.some(b => b.keys?.join(",") === ids)) return null;
+      return <Clip key={index + ":" + ids} type={item.type} ids={ids}/>;
+    }
+    return null;
+  });
 }
 function Invite({ url }) {
   const qr = new QR(-1, 1);
@@ -113,9 +149,9 @@ export default function Game() {
         if (!file) return;
         B("Читаем пакет…");
         let count = 0;
-        const rounds = await parse(file, async (src) => {
-          B("Загружаем изображение №" + ++count);
-          return (await call({ op: "media", x: src })).key;
+        const rounds = await parse(file, async (src, op) => {
+          B("Загружаем вложения · " + ++count);
+          return (await call({ op, x: src })).key;
         });
         B("Создаём комнату…");
         const created = await call({ op, x: rounds, online: true, roomName: file.name });
@@ -343,6 +379,7 @@ export default function Game() {
               {showPrompt && q?.text && (
                 <h2>{q.text}</h2>
               )}
+              {showPrompt && <Blocks items={q?.promptBlocks} />}
               {showPrompt && q?.image && (
                 <Picture key={"prompt:" + q.image} k={q.image} />
               )}
@@ -400,7 +437,8 @@ export default function Game() {
               )}
               {first && <h2>Отвечает {first.name}</h2>}
               {s === "open" && !player && <p>Можно отвечать</p>}
-              {q?.solution && (
+              <Blocks items={q?.answerBlocks} exclude={showPrompt ? q?.promptBlocks : []} />
+              {q?.solution && !q.answerBlocks?.some(b => b.value === q.solution) && (
                 <p>
                   <span>{q.solution}</span>
                 </p>

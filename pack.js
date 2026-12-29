@@ -1,3 +1,4 @@
+import { uploadParts } from "./attachments.mjs";
 import { unzipSync, strFromU8 } from "fflate";
 export async function parse(file, upload) {
   if(!/\.siq$/i.test(file.name)||!file.size)throw Error("Выберите непустой файл .siq");
@@ -5,7 +6,7 @@ export async function parse(file, upload) {
   let total = 0;
   let files; try { files = unzipSync(new Uint8Array(await file.arrayBuffer()), {
     filter: (f) => {
-      if (!/^(content.xml|Images\/[^/]+)$/i.test(f.name)) return false;
+      if (!/^(content\.xml|(?:Images|Audio|Video)\/[^/]+)$/i.test(f.name)) return false;
       total += f.originalSize;
       if (total > 100000000) throw Error("Слишком большой пакет");
       return true;
@@ -20,26 +21,32 @@ export async function parse(file, upload) {
   const all = (n, t) => Array.from(n.getElementsByTagNameNS("*", t));
   if(all(doc,"parsererror").length||!all(doc,"round").length)throw Error("Не удалось прочитать раунды пакета");
   const cache = new Map();
+  const paths = new Map();
+  for (const key of Object.keys(files)) {
+    let path = key;
+    try { path = decodeURIComponent(key); } catch {}
+    paths.set(path.normalize(), key);
+    paths.set(key.normalize(), key);
+  }
   async function items(q, name) {
     const a = all(q, "param").find((n) => n.getAttribute("name") === name);
-    let text = [],
-      image;
+    const blocks = [];
     for (const i of a ? all(a, "item") : []) {
-      const value = i.textContent.trim(),
-        type = i.getAttribute("type") || "text";
+      const value = i.textContent.trim();
+      const type = i.getAttribute("type") || "text";
+      if (!value) continue;
       if (type === "text") {
-        text.push(value);
+        blocks.push({type, value});
         continue;
       }
-      if (type !== "image" || image)
-        throw Error("Поддерживается одна картинка на вопрос и ответ");
-      if (!cache.has(value)) {
-        const key = Object.keys(files).find(
-          (k) =>
-            decodeURIComponent(k) === "Images/" + value ||
-            k === "Images/" + value,
-        );
-        if (!key) throw Error("Нет картинки " + value);
+      const folder = {image:"Images", audio:"Audio", video:"Video"}[type];
+      const key = paths.get((folder + "/" + value).normalize());
+      if (!key || !files[key].length) throw Error("Нет вложения: " + value);
+      if (!cache.has(key)) {
+        if (type !== "image") {
+          const keys = await uploadParts(files[key], upload);
+          cache.set(key, {type, keys});
+        } else {
         const bitmap = await createImageBitmap(new Blob([files[key]]));
         const c = document.createElement("canvas"),
           scale = Math.min(1, 1400 / Math.max(bitmap.width, bitmap.height));
@@ -47,30 +54,31 @@ export async function parse(file, upload) {
         c.height = bitmap.height * scale;
         c.getContext("2d").drawImage(bitmap, 0, 0, c.width, c.height);
         bitmap.close();
-        cache.set(value, await upload(c.toDataURL("image/webp", 0.82)));
+        cache.set(key, {type, key: await upload(c.toDataURL("image/webp", 0.82), "media")});
+        }
       }
-      image = cache.get(value);
+      const block = cache.get(key);
+      if (!blocks.includes(block)) blocks.push(block);
     }
-    return [text.join("\n"), image];
+    return blocks;
   }
   let rounds = [];
   for (const r of all(doc, "round")) {
     const cells = [];
     for (const t of all(r, "theme"))
       for (const q of all(t, "question")) {
-        const [prompt, image] = await items(q, "question"),
-          [extra, picture] = await items(q, "answer");
-        if (!prompt && !image && !all(q,"param").some(a=>a.getAttribute("name")==="question"))
-          throw Error("Нужен пакет SIQ 5 с текстом или картинками");
+        const promptBlocks = await items(q, "question");
+        const answerBlocks = await items(q, "answer");
+        if (!promptBlocks.length && !all(q,"param").some(a=>a.getAttribute("name")==="question"))
+          throw Error("Нужен пакет SIQ 5");
         const right = all(q, "right")[0];
         cells.push({
           theme: t.getAttribute("name"),
           price: Number(q.getAttribute("price")),
-          text: prompt || (image ? "" : "Пустая ячейка пакета. Ведущий может задать свой вопрос или пропустить ход."),
-          image,
-          picture,
+          text: promptBlocks.length ? "" : "Пустая ячейка пакета. Ведущий может задать свой вопрос или пропустить ход.",
+          promptBlocks,
+          answerBlocks,
           solution:
-            extra ||
             (right &&
               all(right, "answer")
                 .map((a) => a.textContent)

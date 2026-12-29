@@ -36,6 +36,13 @@ export default async function api(req, res) {
         : mem.get(k)?.expires > Date.now()
           ? mem.get(k).v
           : null;
+    if (op === "part") {
+      if (typeof x !== "string" || !x || x.length > 2097152 || !/^[A-Za-z0-9+/]+={0,2}$/.test(x))
+        throw Error("Ошибка загрузки вложения");
+      const key = randomUUID();
+      await put(key, {data: x});
+      return res.json({key});
+    }
     if (op === "media") {
       if (!/^data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+$/.test(x))
         throw Error("Ошибка изображения");

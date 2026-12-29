@@ -138,8 +138,9 @@ export function display(g, id) {
           price: q.price,
           text: q.text,
           image: q.image,
+          promptBlocks: q.promptBlocks,
           ...(host || show || s === "reveal"
-            ? { solution: q.solution, picture }
+            ? { solution: q.solution, picture, answerBlocks: q.answerBlocks }
             : {}),
         }
       : s === "bet"

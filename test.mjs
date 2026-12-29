@@ -81,3 +81,34 @@ test("shared picture stays single across polls and reveal, including home mode",
     assert.equal(display(g, id).q.image, "lime");
   }
 });
+
+import { uploadParts, loadParts } from "./attachments.mjs";
+
+test("multiple images stay ordered and answer media remains hidden until reveal", () => {
+  const { g, run } = setup();
+  const cell = g.rounds[0].cells[0];
+  cell.promptBlocks = [{ type:"image", key:"one" }, { type:"image", key:"two" }];
+  cell.answerBlocks = [{ type:"video", keys:["a","b"] }];
+  run("H","pick",0);
+  assert.deepEqual(display(g,"a").q.promptBlocks,cell.promptBlocks);
+  assert.equal(display(g,"a").q.answerBlocks,undefined);
+  assert.deepEqual(display(g,"H").q.answerBlocks,cell.answerBlocks);
+  run("H","skip");
+  assert.deepEqual(display(g,"a").q.answerBlocks,cell.answerBlocks);
+});
+
+test("6 MiB video round-trips in memory in bounded requests", async () => {
+  const bytes = Buffer.alloc(6143543);
+  for (let i=0;i<bytes.length;i++) bytes[i]=i%251;
+  const store = new Map();
+  const keys = await uploadParts(bytes, async (data, op) => {
+    assert.equal(op,"part");
+    assert.ok(data.length < 3*1024*1024);
+    const id=String(store.size);
+    store.set(id,{data});
+    return id;
+  });
+  assert.equal(keys.length,4);
+  const parts=await loadParts(keys, key=>store.get(key));
+  assert.deepEqual(Buffer.concat(parts),bytes);
+});
