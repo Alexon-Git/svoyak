@@ -69,6 +69,47 @@ function Blocks({items, exclude = []}) {
     return null;
   });
 }
+function EventPanel({g, host, act}) {
+  const {event:e,stage:s,players} = g;
+  if (!e) return null;
+  const choose = s==="choose", transfer=s==="transfer";
+  const label = e.secret && (choose || transfer) ? "Вопрос с секретом" :
+    e.modifier ? "Модификатор" : e.secret ? "Вопрос с секретом" :
+    e.bonus==="safe" ? "Без штрафа" : "Двойная цена";
+  return <div className="game-event">
+    <strong>{label}</strong>
+    {(choose || transfer) && <>
+      <p>{choose ? "Кто выбрал ячейку?" :
+        players.length===1 ? "В игре один участник. Вопрос остаётся у него." :
+        players[e.chooser].name + " передаёт вопрос. Кто отвечает?"}</p>
+      {host ? players.map((a,i)=>
+        (choose || players.length===1 || e.chooser!==i) &&
+        <button key={i} className="lime" onClick={()=>act(choose?"chooser":"transfer",i)}>{a.name}</button>
+      ) : <small>Ведущий отмечает выбор</small>}
+    </>}
+    {e.recipient!=null && <p>Получатель — {players[e.recipient].name}</p>}
+    {e.bonus && <p>{e.bonus==="safe" ? "За ошибку баллы не снимаются" : "Удвоены и награда, и штраф"} · {e.price} баллов</p>}
+    {host && s==="bonus" && <button className="lime" onClick={()=>act("bonus")}>Открыть вопрос</button>}
+    {e.changes && <p>{players.map((p,i)=>p.name+" "+(e.changes[i]>0?"+":"")+e.changes[i]).join(" · ")}</p>}
+  </div>;
+}
+
+function AdjustScores({players, act}) {
+  const [values,setValues]=useState(()=>players.map(()=>""));
+  return <div className="adjust">
+    <p>Изменение баллов для каждого игрока. Оставь пустым, если счёт не меняется.</p>
+    {players.map((p,i)=><label key={i}>
+      <span>{p.name} · {p.score}</span>
+      <input type="number" step="1" placeholder="±0" value={values[i]}
+        onChange={ev=>setValues(values.map((v,j)=>j===i?ev.target.value:v))}/>
+      <strong>→ {p.score+Number(values[i])}</strong>
+    </label>)}
+    <button className="lime" onClick={()=>act("apply",values.map(Number))}>
+      {values.some(Number)?"Применить изменения":"Завершить без изменения счёта"}
+    </button>
+  </div>;
+}
+
 function Invite({ url }) {
   const qr = new QR(-1, 1);
   qr.addData(url);
@@ -373,9 +414,8 @@ export default function Game() {
             )
           ) : (
             <section>
-              <b>
-                {q?.theme} {q?.price || ""}
-              </b>
+              <EventPanel g={g} host={host} act={act} />
+              {q && <b>{q.theme} {g.event?.modifier ? "" : q.price || ""}</b>}
               {showPrompt && q?.text && (
                 <h2>{q.text}</h2>
               )}
@@ -416,7 +456,7 @@ export default function Game() {
                   {host && btn("Закрыть приём", "force")}
                 </>
               ) : null}
-              {player && ["open", "judge"].includes(s) && (
+              {player && !g.event?.secret && ["open", "judge"].includes(s) && (
                 <div>
                   <button
                     className={
@@ -446,10 +486,11 @@ export default function Game() {
               {q?.picture && (!showPrompt || q.picture !== q.image) && (
                 <Picture key={"answer:" + q.picture} k={q.picture} />
               )}
+              {host && s==="modifier" && <AdjustScores players={g.players} act={act}/>}
               {host && first && (
                 <>
                   {btn("Верно", "judge", true, "lime")}
-                  {btn("Неверно", "judge", false, "red")}
+                  {btn(g.event?.bonus==="safe" ? "Неверно · 0" : "Неверно", "judge", false, "red")}
                 </>
               )}
               {host && s === "open" && btn("Показать ответ", "skip")}

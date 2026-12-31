@@ -72,7 +72,13 @@ export async function parse(file, upload) {
         if (!promptBlocks.length && !all(q,"param").some(a=>a.getAttribute("name")==="question"))
           throw Error("Нужен пакет SIQ 5");
         const right = all(q, "right")[0];
+        const specialType = q.getAttribute("type") || undefined;
+        const priceParam = all(q,"param").find(p=>p.getAttribute("name")==="price");
+        const priceSet = priceParam && all(priceParam,"numberSet")[0];
         cells.push({
+          specialType,
+          secret: specialType === "secret",
+          secretPrice: priceSet ? Number(priceSet.getAttribute("minimum")) : undefined,
           theme: t.getAttribute("name"),
           price: Number(q.getAttribute("price")),
           text: promptBlocks.length ? "" : "Пустая ячейка пакета. Ведущий может задать свой вопрос или пропустить ход.",

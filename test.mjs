@@ -112,3 +112,73 @@ test("6 MiB video round-trips in memory in bounded requests", async () => {
   const parts=await loadParts(keys, key=>store.get(key));
   assert.deepEqual(Buffer.concat(parts),bytes);
 });
+
+import { prepareSpecials } from "./specials.mjs";
+test("secrets stay hidden until transfer and only the recipient can answer",()=>{
+  const {g,run}=setup();
+  Object.assign(g.rounds[0].cells[0],{secret:true,secretPrice:700});
+  assert.equal(display(g,"H").event,null);
+  run("H","pick",0);
+  assert.equal(display(g,"H").q,null);
+  run("H","chooser",0);
+  assert.throws(()=>run("H","transfer",0));
+  assert.throws(()=>run("a","transfer",1));
+  run("H","transfer",1);
+  assert.equal(display(g,"b").players[1].first,true);
+  assert.equal(display(g,"b").q.solution,undefined);
+  assert.throws(()=>run("a","buzz"));
+  run("H","judge",false);
+  assert.equal(g.stage,"reveal");
+  assert.equal(g.players[1].score,-700);
+});
+
+test("author modifier accepts one host settlement and no buzz",()=>{
+  const {g,run}=setup();
+  g.rounds[0].cells[0].promptBlocks=[{type:"text",value:"[МОДИФИКАТОР]"}];
+  prepareSpecials(g.rounds);
+  run("H","pick",0);
+  assert.equal(g.stage,"modifier");
+  assert.throws(()=>run("a","buzz"));
+  assert.throws(()=>run("a","apply",[500,-500]));
+  assert.throws(()=>run("H","apply",[0.5,-1]));
+  run("H","apply",[500,-500]);
+  assert.throws(()=>run("H","apply",[500,-500]));
+  assert.deepEqual(g.players.map(p=>p.score),[500,-500]);
+});
+
+test("two guaranteed specials per ordinary preset round, no changes to final",()=>{
+  const rounds=[15,15,1].map((n,i)=>({final:i===2,cells:Array.from({length:n},()=>({price:100}))}));
+  prepareSpecials(rounds);
+  for(const r of rounds.slice(0,2)){
+    assert.equal(r.cells.filter(c=>c.secret).length,1);
+    assert.equal(r.cells.filter(c=>c.bonus).length,1);
+    assert.ok(!r.cells.some(c=>c.secret&&c.bonus));
+  }
+  assert.deepEqual(rounds[2].cells,[{price:100}]);
+});
+
+test("bonus scores and hidden prompt",()=>{
+  for(const bonus of ["double","safe"]){
+    const {g,run}=setup();
+    g.rounds[0].cells[0].bonus=bonus;
+    run("H","pick",0);
+    assert.equal(display(g,"a").q,null);
+    run("H","bonus");run("a","buzz");run("H","judge",false);
+    run("b","buzz");run("H","judge",true);
+    assert.deepEqual(g.players.map(a=>a.score),bonus==="double"?[-200,200]:[0,100]);
+  }
+});
+
+test("secret modifier opens only after transfer and keeps recipient",()=>{
+  const {g,run}=setup();
+  Object.assign(g.rounds[0].cells[0],{secret:true,modifier:true});
+  run("H","pick",0);
+  run("H","chooser",1);
+  assert.equal(display(g,"a").q,null);
+  run("H","transfer",0);
+  assert.equal(g.stage,"modifier");
+  assert.equal(display(g,"a").event.recipient,0);
+  run("H","apply",[100,0]);
+  assert.throws(()=>run("H","apply",[100,0]));
+  assert.equal(g.players[0].score,100);
+});
